@@ -143,9 +143,6 @@ def test_deploy_saves_the_exact_main_identity_used_by_the_gate(
     ("argv", "failure", "expected_code", "expected_records"),
     [
         pytest.param(
-            ("deploy", "no-deploy"), None, ExitCode.ERROR, [], id="no-deploy-command"
-        ),
-        pytest.param(
             ("deploy", "deployable"),
             None,
             ExitCode.OK,

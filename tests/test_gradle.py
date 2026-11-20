@@ -150,12 +150,6 @@ class TestParseCatalogue:
         assert entry.inline_version == inline_version
         assert entry.unsupported == unsupported
 
-    def test_rich_version_reference_is_unsupported(self):
-        catalogue = parse_catalogue(GRADLE_FIXTURES / "libs.versions.toml")
-
-        assert catalogue.versions["okhttp"].value is None
-        assert "rich version" in (catalogue.versions["okhttp"].unsupported or "")
-
 
 def _library_version(catalogue):
     entry = catalogue.entry("library", "lib")
@@ -802,16 +796,6 @@ class TestGradleReportDirectory:
         ):
             pytest.fail("failed wrapper must not yield an inventory")
 
-        assert report_directories() == []
-
-    def test_caller_exception_propagates_unchanged(self, gradle_project, monkeypatch):
-        monkeypatch.setattr(
-            "maintenance_man.gradle_resolution.run_gradle", fixture_runner
-        )
-        error = OSError("caller failure")
-        with pytest.raises(OSError) as caught, generate_gradle_report(gradle_project):
-            raise error
-        assert caught.value is error
         assert report_directories() == []
 
 

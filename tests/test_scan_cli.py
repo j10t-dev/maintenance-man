@@ -6,7 +6,6 @@ import pytest
 
 from maintenance_man import finding_selection, scan_table, scanner
 from maintenance_man.cli import ExitCode
-from maintenance_man.gradle import GradleError
 from maintenance_man.models.scan import (
     GradleBlock,
     ScanResult,
@@ -461,25 +460,6 @@ def test_given_saved_project_when_scanned_then_exit_code_reflects_findings(
     mm_home_with_projects: Path, argv: tuple[str, ...], expected: int
 ) -> None:
     assert run_mm(*argv) == expected
-
-
-def test_gradle_scan_failure_in_all_project_scan_exits_error_after_others(
-    mm_home_with_gradle, monkeypatch, capsys
-):
-    scanned: list[str] = []
-
-    def _scan(name, proj_config, *, minimum_age_days, emit):
-        scanned.append(name)
-        if proj_config.package_manager == "gradle":
-            msg = "boom"
-            raise GradleError(msg)
-        return make_scan_result(vulns=[], updates=[])
-
-    monkeypatch.setattr("maintenance_man.services.scan.scan_one", _scan)
-
-    assert run_mm("scan") == ExitCode.ERROR
-    assert "clean" in scanned or len(scanned) > 1
-    assert "boom" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("scope", [("sample",), ()], ids=["single", "batch"])

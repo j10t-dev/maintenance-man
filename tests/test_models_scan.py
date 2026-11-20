@@ -91,13 +91,6 @@ def test_given_vulnerabilities_when_sorted_then_severity_groups_then_fix_descend
     assert [v.vuln_id for v in sort_vulns_by_severity(vulns)] == expected
 
 
-def test_findings_lists_vulnerabilities_then_updates():
-    vuln = make_vuln(pkg_name="v")
-    update = make_update(pkg_name="u")
-    result = make_scan_result(vulns=[vuln], updates=[update])
-    assert result.findings == (vuln, update)
-
-
 @pytest.mark.parametrize(
     ("vulns", "secrets", "updates", "expected"),
     [

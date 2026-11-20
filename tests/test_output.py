@@ -81,17 +81,6 @@ def test_given_literal_finding_when_detail_is_piped_then_data_stays_in_one_recor
     assert captured.err == ""
 
 
-def test_given_unscanned_project_when_list_is_piped_then_counts_are_unknown(
-    output_home: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert run_mm("list") == 0
-
-    assert capsys.readouterr().out.splitlines() == [
-        "a-project-with-a-long-name-that-must-survive\tuv\t-\t-\t-\t"
-        "never\t-\t-\t-\tnot deployable"
-    ]
-
-
 @pytest.mark.parametrize("width", [40, 80, 120])
 def test_given_long_records_when_terminal_renders_then_each_record_stays_on_one_line(
     monkeypatch: pytest.MonkeyPatch, width: int

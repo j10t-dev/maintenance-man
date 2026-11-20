@@ -115,16 +115,6 @@ def test_given_unusable_scan_file_when_loaded_then_corrupt_error_names_the_cause
     assert detail in raised.value.detail
 
 
-def test_given_ready_update_row_when_saved_then_json_text_names_lifecycle_and_flow():
-    result = make_scan_result(updates=[make_update(state=Ready(flow=Workflow.UPDATE))])
-
-    save_scan_results("vulnerable", result)
-
-    text = (paths.scan_results_dir() / "vulnerable.json").read_text(encoding="utf-8")
-    assert '"lifecycle": "ready"' in text
-    assert '"flow": "update"' in text
-
-
 def test_given_umask_when_new_file_written_then_mode_follows_it(tmp_path):
     previous = os.umask(0o022)
     try:
@@ -182,29 +172,23 @@ def test_given_bug_when_recording_then_record_activity_propagates_programming_er
         )
 
 
-def test_given_bad_json_when_loading_then_load_activity_returns_empty_on_invalid_json(
-    tmp_path,
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param(None, id="missing-file"),
+        pytest.param("{", id="invalid-json"),
+        pytest.param('{"x": 1}', id="invalid-shape"),
+        pytest.param(
+            '{"x": {"last_build": {"timestamp": "invalid"}}}', id="invalid-fields"
+        ),
+    ],
+)
+def test_given_unusable_activity_file_when_loaded_then_empty_data_is_returned(
+    tmp_path, content
 ):
     path = tmp_path / "activity.json"
-    path.write_text("{", encoding="utf-8")
-
-    assert load_activity(path) == {}
-
-
-def test_given_invalid_shape_when_activity_is_loaded_then_empty_data_is_returned(
-    tmp_path,
-):
-    path = tmp_path / "activity.json"
-    path.write_text('{"x": 1}', encoding="utf-8")
-
-    assert load_activity(path) == {}
-
-
-def test_given_invalid_fields_when_activity_is_loaded_then_empty_data_is_returned(
-    tmp_path,
-):
-    path = tmp_path / "activity.json"
-    path.write_text('{"x": {"last_build": {"timestamp": "invalid"}}}', encoding="utf-8")
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
 
     assert load_activity(path) == {}
 

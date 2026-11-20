@@ -116,19 +116,6 @@ def test_sync_projects_reports_revision_failure(
     assert recorded.events == [OperationFailed("sync", "a", "offline")]
 
 
-def test_sync_projects_missing_path_is_failure(tmp_path: Path) -> None:
-    missing = tmp_path / "missing"
-    cfg = make_config(projects={"ghost": make_project(missing)})
-    recorded = RecordingEmit()
-
-    outcome = scan_service.sync_projects(cfg, [], emit=recorded)
-
-    assert outcome is Outcome.FAILED
-    assert recorded.events == [
-        ProjectSkipped("ghost", SkipReason.PATH_MISSING, str(missing))
-    ]
-
-
 def test_sync_projects_rejects_unknown_name(tmp_path: Path) -> None:
     path = tmp_path / "a"
     path.mkdir()

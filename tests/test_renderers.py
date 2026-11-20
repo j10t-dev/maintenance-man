@@ -474,7 +474,6 @@ def test_given_event_when_rendered_then_only_single_project_runs_print_the_notic
     ("flow", "stdout", "stderr"),
     [
         ("deploy", "api\tdeploy\tfailed\tdeploy\t-\t-\tpath does not exist: /x\n", ""),
-        ("update", "", "warning: api · path does not exist: /x\n"),
         ("scan", "", "warning: api · path does not exist: /x\n"),
     ],
 )

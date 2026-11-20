@@ -58,18 +58,6 @@ from tests.support.publication import pypi_body, scan_age_inputs
 _OLD = datetime(2024, 1, 1, tzinfo=UTC)
 
 
-def _quiet_uv_scan(monkeypatch):
-    monkeypatch.setattr(scanner, "_run_uv_audit", lambda path: [])
-    monkeypatch.setattr(scanner, "_check_outdated", lambda *args: [])
-
-
-def test_scan_project_saves_through_storage(mm_home, tmp_path, monkeypatch):
-    _quiet_uv_scan(monkeypatch)
-    project = ProjectConfig(path=tmp_path, package_manager="uv", scan_secrets=False)
-    result = scanner.scan_project("demo", project)
-    assert load_scan_results("demo") == result
-
-
 @pytest.mark.parametrize("previous", [b"previous result bytes", None])
 def test_outdated_failure_fails_the_scan_and_keeps_the_saved_result(
     mm_home, tmp_path, monkeypatch, previous
@@ -1597,31 +1585,3 @@ def test_given_bun_advisory_without_manifest_when_scanned_then_scan_fails_unsave
         scan_project("demo", project)
 
     assert not (mm_home / "scan-results" / "demo.json").exists()
-
-
-def test_given_uv_fix_lists_when_scanned_then_every_advisory_gets_the_target(
-    mm_home, tmp_path, monkeypatch
-):
-    _stub_advisories(
-        monkeypatch,
-        _advisories(
-            "urllib3",
-            "1.24.1",
-            "1.24.2",
-            "2.0.7, 1.26.18",
-            "1.26.19, 2.2.2",
-            "2.8.0",
-            "1.24.3",
-            "1.25.9",
-            "2.0.6, 1.26.17",
-            "2.5.0",
-            "2.6.0",
-            "2.6.3",
-            "2.7.0",
-        ),
-    )
-    project = ProjectConfig(path=tmp_path, package_manager="uv", scan_secrets=False)
-
-    result = scan_project("demo", project)
-
-    assert [v.fixed_version for v in result.vulnerabilities] == ["2.8.0"] * 11

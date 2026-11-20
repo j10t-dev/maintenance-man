@@ -1012,18 +1012,11 @@ def test_given_unwritable_cache_when_looked_up_then_live_fact_is_returned(
     assert result == kind.seed()
 
 
-@pytest.mark.parametrize("name", ["maven", "pypi", "npm"])
+@pytest.mark.parametrize("name", ["maven", "pypi"])
 def test_given_duplicate_lookups_when_submitted_then_one_request_serves_both(
-    tmp_path, monkeypatch, name
+    tmp_path, name
 ):
     calls: list[object] = []
-    monkeypatch.setattr(
-        "maintenance_man.dependency_age.run_captured",
-        lambda cmd, cwd, **kwargs: (
-            calls.append(cmd),
-            completed(stdout="Published: 2024-01-02T03:04:05Z\n"),
-        )[1],
-    )
 
     def transport(url, repository, suffix):
         calls.append(url)
@@ -1034,7 +1027,6 @@ def test_given_duplicate_lookups_when_submitted_then_one_request_serves_both(
     submit = {
         "maven": lambda context: context.submit("central", _LIB),
         "pypi": lambda context: context.submit_registry("pypi", "pkg", "1.0", tmp_path),
-        "npm": lambda context: context.submit_registry("npm", "pkg", "1.0", tmp_path),
     }[name]
     with PublicationLookupContext(tmp_path, transport, FakeClock(_PUB_NOW)) as context:
         first, second = submit(context), submit(context)

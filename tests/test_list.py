@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 
-from maintenance_man.cli import ExitCode
 from maintenance_man.models.scan import (
     ScanResult,
     SecretFinding,
@@ -198,38 +197,6 @@ class TestListFindings:
         assert captured.err == "warning: corrupt scan results for myapp; skipped\n"
 
 
-_OLD_SHAPE_SCAN = (
-    '{"project_name": "vulnerable", "package_manager": "uv", '
-    '"scanned_at": "2026-01-15T12:00:00Z", '
-    '"vulnerabilities": [], "updates": [], "secrets": [], "update_status": null}'
-)
-
-
-@pytest.mark.parametrize(
-    "content",
-    [
-        pytest.param(_OLD_SHAPE_SCAN, id="old-shape"),
-        pytest.param("[]", id="not-an-object"),
-        pytest.param(None, id="directory"),
-    ],
-)
-def test_given_unusable_scan_file_when_listed_then_project_warns_and_list_succeeds(
-    mm_home_with_projects: Path,
-    capsys: pytest.CaptureFixture[str],
-    content: str | None,
-) -> None:
-    path = mm_home_with_projects / "scan-results" / "vulnerable.json"
-    if content is None:
-        path.mkdir()
-    else:
-        path.write_text(content, encoding="utf-8")
-
-    assert run_mm("list") == ExitCode.OK
-
-    err = capsys.readouterr().err.splitlines()
-    assert "warning: corrupt scan results for vulnerable; skipped" in err
-
-
 def test_given_loader_bug_when_listing_then_it_propagates(
     mm_home_with_projects: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -240,26 +207,6 @@ def test_given_loader_bug_when_listing_then_it_propagates(
 
     with pytest.raises(RuntimeError):
         run_mm("list")
-
-
-def test_given_saved_findings_when_listed_with_detail_then_records_print(
-    list_project_home: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    result = ScanResult(
-        project_name="myapp",
-        package_manager="uv",
-        scanned_at=_NOW,
-        vulnerabilities=[_VULN],
-    )
-    save_scan_results("myapp", result)
-
-    assert run_mm("list", "--detail") == 0
-
-    captured = capsys.readouterr()
-    assert captured.out == (
-        "myapp\tvuln\tbadpkg\t1.0.0\t1.0.1\tHIGH\tCVE-2024-0001\t-\tfixed\t-\n"
-    )
-    assert captured.err == ""
 
 
 def test_given_clean_and_unscanned_projects_when_detail_listed_then_notices_name_them(

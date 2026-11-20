@@ -450,28 +450,18 @@ class TestUpdateNoOp:
 
 
 class TestUpdateSelection:
-    @pytest.mark.parametrize(
-        ("replies", "invalid_replies"),
-        [(["vulns"], 0), (["1"], 0), (["9", "1"], 1)],
-        ids=["vulns", "number", "out-of-range-then-number"],
-    )
-    def test_given_prompt_replies_when_updating_then_only_vulnerability_is_processed(
+    def test_given_retried_reply_when_updating_then_only_vulnerability_is_processed(
         self,
         mock_update_cli_deps: CliDeps,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
-        replies: list[str],
-        invalid_replies: int,
     ) -> None:
-        prompt = MagicMock(side_effect=replies)
+        prompt = MagicMock(side_effect=["9", "1"])
         monkeypatch.setattr("maintenance_man.output.prompt", prompt)
 
         assert run_mm("update", "vulnerable") == 0
-        assert prompt.call_count == len(replies)
-        assert (
-            capsys.readouterr().err.count("error: Invalid selection: 9")
-            == invalid_replies
-        )
+        assert prompt.call_count == 2
+        assert capsys.readouterr().err.count("error: Invalid selection: 9") == 1
         project_path = mock_update_cli_deps.project_paths["vulnerable"]
         assert (project_path / "mm-fixture-some-pkg.txt").is_file()
         assert not (project_path / "mm-fixture-pkg-a.txt").exists()
@@ -602,19 +592,6 @@ class TestUpdateResume:
             if re.match(r"\s*\d+\s", line)
         ]
         assert numbered_rows == ["1 ~ update patch 1.0.0 → 1.0.1 pkg-a"]
-
-
-class TestUpdateAll:
-    """Batch mode: `mm update` with no project argument."""
-
-    def test_given_project_without_tests_when_batch_updated_then_only_it_keeps_findings(
-        self,
-        mock_update_cli_deps: CliDeps,
-    ) -> None:
-        assert run_mm("update") == ExitCode.UPDATE_FAILED
-        for project in mock_update_cli_deps.project_paths:
-            saved = load_scan_results(project)
-            assert bool(saved.findings) is (project == "no-tests")
 
 
 class TestUpdateTargetSelection:

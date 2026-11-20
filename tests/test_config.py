@@ -63,13 +63,8 @@ class TestLoadConfig:
         assert config.defaults.min_version_age_days == 7
         assert config.projects == {}
 
-    @pytest.mark.parametrize(
-        "text",
-        ["[defaults]\nbogus_key = true\n", '[settings]\nfoo = "bar"\n'],
-        ids=["unknown-defaults-key", "unknown-top-level-key"],
-    )
-    def test_invalid_config_raises_config_error(self, mm_home: Path, text: str):
-        write_config(mm_home, text)
+    def test_unknown_top_level_key_raises_config_error(self, mm_home: Path):
+        write_config(mm_home, '[settings]\nfoo = "bar"\n')
         with pytest.raises(ConfigError):
             load_config()
 

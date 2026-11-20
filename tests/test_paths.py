@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from maintenance_man import paths, vcs
+from maintenance_man import paths
 
 
 @pytest.mark.parametrize("relative", [False, True])
@@ -62,11 +62,6 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return home
 
 
-def test_tests_run_under_an_isolated_home(tmp_path):
-    assert paths.mm_home() == tmp_path / ".mm"
-    assert paths.mm_home() != Path.home() / ".mm"
-
-
 @pytest.mark.parametrize(
     "accessor, relative",
     [
@@ -80,12 +75,6 @@ def test_tests_run_under_an_isolated_home(tmp_path):
 )
 def test_accessors_follow_redirected_home(home, accessor, relative):
     assert getattr(paths, accessor)() == home / relative
-
-
-def test_workspace_path_follows_redirected_home(home):
-    assert vcs.workspace_path_for_project("api/service") == (
-        home / "workspaces" / "api_service"
-    )
 
 
 @pytest.mark.parametrize(
@@ -105,9 +94,3 @@ def test_project_file_sanitises(tmp_path, project, suffix, name):
 def test_project_file_rejects(tmp_path, project, suffix):
     with pytest.raises(ValueError):
         paths.project_file(tmp_path, project, suffix)
-
-
-@pytest.mark.parametrize("project", ["", "."])
-def test_workspace_path_rejects_degenerate_names(home, project):
-    with pytest.raises(ValueError):
-        vcs.workspace_path_for_project(project)

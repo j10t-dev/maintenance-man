@@ -158,20 +158,6 @@ def gradle_project(tmp_path: Path) -> ProjectConfig:
     )
 
 
-@pytest.fixture()
-def mm_home_with_gradle(
-    mm_home_with_projects: Path, gradle_project: ProjectConfig
-) -> Path:
-    config_path = mm_home_with_projects / "config.toml"
-    write_config(
-        mm_home_with_projects,
-        config_path.read_text()
-        + f'\n[projects.android]\npath = "{gradle_project.path}"\n'
-        f'package_manager = "gradle"\ntest_unit = "./gradlew testDebugUnitTest"\n',
-    )
-    return mm_home_with_projects
-
-
 @pytest.fixture(autouse=True)
 def _jj_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every test runs jj with a fixed identity, empty config, no editor or pager."""

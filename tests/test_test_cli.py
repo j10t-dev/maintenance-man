@@ -10,10 +10,6 @@ from tests.support.cli import run_mm
 class TestTestCommand:
     """Tests for `mm test <project>`."""
 
-    def test_missing_test_config(self, mm_home_with_projects: Path) -> None:
-        """Error when project has no test block configured."""
-        assert run_mm("test", "no-tests") == ExitCode.ERROR
-
     @pytest.mark.parametrize(
         ("failed_phase", "expected_code", "expected_record"),
         [

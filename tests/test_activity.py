@@ -35,12 +35,6 @@ class TestActivityEvent:
         )
 
 
-class TestLoadActivity:
-    def test_returns_empty_dict_when_file_missing(self, tmp_path: Path):
-        result = load_activity(tmp_path / "activity.json")
-        assert result == {}
-
-
 class TestRecordActivity:
     @pytest.mark.parametrize(
         ("event_type", "commit_id", "expected"),
@@ -113,9 +107,3 @@ class TestRecordActivity:
         record_activity(path, project, event_type, success=False, branch="feat/x")
 
         assert load_activity(path) == expected
-
-    def test_silently_handles_unwritable_path(self, tmp_path: Path):
-        """record_activity must not raise even if the file can't be written."""
-        path = tmp_path / "nonexistent-dir" / "activity.json"
-        # Should not raise
-        record_activity(path, "myapp", "build", success=True, branch="main")

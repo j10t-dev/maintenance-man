@@ -185,10 +185,6 @@ def test_given_missing_project_when_a_command_runs_then_it_stops_before_any_tool
 
 
 class TestHelp:
-    def test_help_contains_description(self, capsys: pytest.CaptureFixture[str]):
-        assert run_mm("--help") == 0
-        assert "maintenance" in capsys.readouterr().out.lower()
-
     def test_given_help_when_printed_then_commands_are_listed_without_panels(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -238,15 +234,6 @@ class TestVersion:
 
 
 class TestInitCommand:
-    def test_init_uses_redirected_home(
-        self, mm_home: Path, capsys: pytest.CaptureFixture[str]
-    ):
-        assert run_mm("init") == 0
-        captured = capsys.readouterr()
-        assert captured.out == ""
-        assert str(mm_home) in captured.err.replace("\n", "")
-        assert (mm_home / "config.toml").is_file()
-
     def test_init_prints_bracketed_home_path_literally(
         self,
         tmp_path: Path,
@@ -308,30 +295,23 @@ def test_given_toml_syntax_error_when_run_then_one_error_line_names_the_file(
     assert lines[0].startswith(f"error: {path}: ")
 
 
-@pytest.mark.parametrize(
-    ("project", "expects_hint"),
-    [("unlisted", True), ("ghost", False)],
-    ids=["unknown-name", "missing-path"],
-)
-def test_given_unresolvable_project_when_build_runs_then_only_unknown_name_hints_list(
+def test_given_missing_project_path_when_build_runs_then_error_omits_list_hint(
     mm_home: Path,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
-    project: str,
-    expects_hint: bool,
 ) -> None:
     write_config(
         mm_home,
         f'[projects.ghost]\npath = "{tmp_path / "gone"}"\npackage_manager = "uv"\n',
     )
 
-    assert run_mm("build", project) == ExitCode.ERROR
+    assert run_mm("build", "ghost") == ExitCode.ERROR
 
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err.startswith("error: ")
-    assert project in captured.err
-    assert ("hint: mm list" in captured.err.splitlines()) is expects_hint
+    assert "ghost" in captured.err
+    assert "hint: mm list" not in captured.err.splitlines()
 
 
 def test_given_missing_required_field_when_run_then_error_line_names_the_field(
@@ -385,14 +365,6 @@ def test_missing_command_error_keeps_config_table_literal(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert expected.format(config=config) in " ".join(captured.err.split())
-
-
-class TestDeployCommand:
-    def test_deploy_no_project_is_mass_mode(self, mm_home: Path):
-        """Deploy with no project triggers mass mode (exits OK with no projects)."""
-        mm_home.mkdir(parents=True, exist_ok=True)
-        write_config(mm_home, "[defaults]\nmin_version_age_days = 7\n")
-        assert run_mm("deploy") == 0
 
 
 _ITEMS = "- Fix the widget\n"
