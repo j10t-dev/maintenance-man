@@ -556,7 +556,7 @@ def _group_finding(
                 expected,
                 version_ref,
                 display,
-                sorted(versions)[-1],
+                max(versions),
                 "conflict",
                 f"incomplete proposal for version reference '{version_ref}': "
                 f"{', '.join(f'{kind} {alias}' for kind, alias in missing)} "
@@ -570,7 +570,7 @@ def _group_finding(
             entries,
             version_ref,
             display,
-            sorted(versions)[-1],
+            max(versions),
             "conflict",
             f"conflicting proposed versions for '{display}': "
             f"{', '.join(sorted(versions))}",

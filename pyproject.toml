@@ -22,7 +22,7 @@ mm = "maintenance_man.cli:main"
 dev = [
     "import-linter==2.17",
     "pytest==9.2.0",
-    "ruff==0.15.20",
+    "ruff==0.17.6",
     "ty==0.0.84",
 ]
 
