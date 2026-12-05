@@ -57,7 +57,7 @@ Commands (run `mm --help` for full flags; pass `--verbose` to stream subprocess 
 
 - `mm init` — initialise `MM_HOME` (default `~/.mm`) and skeleton config
 - `mm list` (`status`, `st`) — list configured projects and scan summaries (`--detail` for findings)
-- `mm scan [PROJECT...]` — scan for vulnerabilities, outdated packages and secrets
+- `mm scan [PROJECT]` — scan one project, or all when omitted, for vulnerabilities, outdated packages and secrets
 - `mm update [PROJECT...]` — apply updates from saved scan results and promote passing changes to local `main`
 - `mm resolve PROJECT [--continue]` — step through failed findings in place and resume after manual fixes
 - `mm sync [PROJECT...]` — fetch and push the `main` bookmark
