@@ -5,6 +5,7 @@ import functools
 import hashlib
 import http.client
 import json
+import re
 import threading
 import urllib.error
 import urllib.parse
@@ -496,9 +497,21 @@ def _public_url(url: str, repository: str, suffix: str) -> None:
     ):
         msg = "untrusted publication redirect"
         raise PublicationError(msg)
-    if not parsed.path.endswith("/" + suffix):
+    if not (
+        parsed.path.endswith("/" + suffix)
+        or _is_portal_artifact_path(parsed.hostname, parsed.path, suffix)
+    ):
         msg = "redirect changed exact artifact path"
         raise PublicationError(msg)
+
+
+def _is_portal_artifact_path(host: str, path: str, suffix: str) -> bool:
+    """Whether *path* is the Plugin Portal's own artefact-host layout for *suffix*:
+    ``/{dotted group}/{artifact}/{version}/{sha256}/{file}``."""
+    *group, artifact, version, file = suffix.split("/")
+    expected = "/".join(map(re.escape, [".".join(group), artifact, version]))
+    pattern = f"/{expected}/[0-9a-f]{{64}}/{re.escape(file)}"
+    return host == "plugins-artifacts.gradle.org" and bool(re.fullmatch(pattern, path))
 
 
 def _pom_identity(body: bytes, module: ModuleId) -> ModuleId | None:

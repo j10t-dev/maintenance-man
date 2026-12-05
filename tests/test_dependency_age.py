@@ -215,27 +215,70 @@ def test_given_declared_repositories_when_request_built_then_routing_needs_all_t
     )
 
 
+_PORTAL_DIGEST = "ea9cea121c2fd86b5bad62b73ceef932f7eaa11971f49aa38de444a67d7ace53"
+
+
 @pytest.mark.parametrize(
     ("repository", "url", "allowed"),
     [
-        ("central", "https://repo1.maven.org/maven2/a/b/2/b-2.pom", True),
-        ("google", "https://dl.google.com/dl/android/maven2/a/b/2/b-2.pom", True),
-        ("portal", "https://plugins-artifacts.gradle.org/a/b/2/b-2.pom", True),
-        ("portal", "https://repo.maven.apache.org/maven2/a/b/2/b-2.pom", True),
-        ("google", "https://repo1.maven.org/maven2/a/b/2/b-2.pom", False),
-        ("portal", "https://evil.test/a/b/2/b-2.pom", False),
-        ("portal", "http://plugins-artifacts.gradle.org/a/b/2/b-2.pom", False),
-        ("portal", "https://plugins-artifacts.gradle.org/a/b/3/b-3.pom", False),
+        ("central", "https://repo1.maven.org/maven2/org/example/b/2/b-2.pom", True),
+        (
+            "google",
+            "https://dl.google.com/dl/android/maven2/org/example/b/2/b-2.pom",
+            True,
+        ),
+        (
+            "portal",
+            "https://plugins-artifacts.gradle.org/org/example/b/2/b-2.pom",
+            True,
+        ),
+        (
+            "portal",
+            f"https://plugins-artifacts.gradle.org/org.example/b/2/{_PORTAL_DIGEST}/b-2.pom",
+            True,
+        ),
+        (
+            "portal",
+            "https://repo.maven.apache.org/maven2/org/example/b/2/b-2.pom",
+            True,
+        ),
+        ("google", "https://repo1.maven.org/maven2/org/example/b/2/b-2.pom", False),
+        ("portal", "https://evil.test/org/example/b/2/b-2.pom", False),
+        (
+            "portal",
+            "http://plugins-artifacts.gradle.org/org/example/b/2/b-2.pom",
+            False,
+        ),
+        (
+            "portal",
+            "https://plugins-artifacts.gradle.org/org/example/b/3/b-3.pom",
+            False,
+        ),
+        (
+            "portal",
+            f"https://plugins-artifacts.gradle.org/org.example/b/3/{_PORTAL_DIGEST}/b-2.pom",
+            False,
+        ),
+        (
+            "portal",
+            "https://plugins-artifacts.gradle.org/org.example/b/2/not-a-digest/b-2.pom",
+            False,
+        ),
+        (
+            "portal",
+            f"https://repo1.maven.org/org.example/b/2/{_PORTAL_DIGEST}/b-2.pom",
+            False,
+        ),
     ],
 )
 def test_given_redirect_target_when_pinned_then_only_trusted_exact_path_passes(
     repository, url, allowed
 ):
     if allowed:
-        _public_url(url, repository, "a/b/2/b-2.pom")
+        _public_url(url, repository, "org/example/b/2/b-2.pom")
     else:
         with pytest.raises(PublicationError):
-            _public_url(url, repository, "a/b/2/b-2.pom")
+            _public_url(url, repository, "org/example/b/2/b-2.pom")
 
 
 def test_given_two_requests_when_aged_then_youngest_timestamp_returned(tmp_path):
