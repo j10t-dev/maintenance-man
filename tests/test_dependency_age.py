@@ -539,6 +539,46 @@ def test_plugin_implementation_age_is_part_of_policy(tmp_path):
     ]
 
 
+@pytest.mark.parametrize(
+    ("portal_marker_suffix", "portal_implementation_suffix", "expected"),
+    [
+        pytest.param(b"\n", b"", datetime(2026, 9, 1, tzinfo=UTC), id="marker-format"),
+        pytest.param(
+            b"",
+            b"\n",
+            AgeBlock(reason="conflicting artifact content for org.impl:engine:9.1"),
+            id="implementation-content",
+        ),
+    ],
+)
+def test_given_marker_copies_when_looked_up_then_only_implementation_bytes_agree(
+    tmp_path, portal_marker_suffix, portal_implementation_suffix, expected
+):
+    marker = ModuleId(
+        group="org.plugin", artifact="org.plugin.gradle.plugin", version="2.0"
+    )
+    implementation = ModuleId(group="org.impl", artifact="engine", version="9.1")
+    request = PublicationRequest(
+        module=marker,
+        repositories=("central", "portal"),
+        marker_implementation=implementation,
+        routing_supported=True,
+    )
+
+    def transport(url, repository, suffix):
+        is_marker = "gradle.plugin" in url
+        body = _pom(marker, implementation) if is_marker else _pom(implementation)
+        if repository == "portal":
+            body += portal_marker_suffix if is_marker else portal_implementation_suffix
+        return body, _SEPTEMBER_1, url
+
+    with PublicationLookupContext(tmp_path, transport, FakeClock(_PUB_NOW)) as context:
+        result = lookup_gradle_publication(request, context)
+
+    actual = result.timestamp if isinstance(result, PublicationEvidence) else result
+    assert actual == expected
+
+
 _UNRESOLVED = AgeBlock(
     reason="org.example:lib:2.0: unresolved or ambiguous POM identity"
 )

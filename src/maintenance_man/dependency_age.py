@@ -321,7 +321,11 @@ def member_module(member: GradleMember, version: str) -> ModuleId | None:
 def lookup_gradle_publication(
     request: PublicationRequest, context: PublicationLookupContext
 ) -> AgeBlock | PublicationEvidence:
-    """Resolve *request* to aggregate evidence, or an ``AgeBlock`` withholding it."""
+    """Resolve *request* to aggregate evidence, or an ``AgeBlock`` withholding it.
+
+    Copies of a module from different repositories must be byte-identical, except
+    plugin markers, which need only agree on identity and implementation.
+    """
     if not request.routing_supported or not request.repositories:
         return AgeBlock(reason="unsupported or missing scoped repository routing")
     modules = [request.module]
@@ -352,7 +356,10 @@ def lookup_gradle_publication(
             return AgeBlock(
                 reason=f"no trusted exact POM for {module.coordinate}:{module.version}"
             )
-        if len({fact.artifact_digest for fact in selected}) != 1:
+        is_marker = (
+            module == request.module and request.marker_implementation is not None
+        )
+        if not is_marker and len({fact.artifact_digest for fact in selected}) != 1:
             return AgeBlock(
                 reason=(
                     f"conflicting artifact content for "
