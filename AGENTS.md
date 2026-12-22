@@ -7,7 +7,7 @@ For driving and proving Maintenance Man end to end, read and apply [.agents/skil
 ## Prerequisites
 
 - Python 3.14 and `uv`
-- `jj` 0.45.1 and `git` on `PATH` (default test suite runs against real `jj` repositories; needs no network)
+- `jj` and `git` on `PATH` (default test suite runs against real `jj` repositories; needs no network)
 - `trivy` (required for scanning, except `uv` projects with `scan_secrets = false`)
 - JDK 21 and a project Gradle wrapper for `gradle` projects
 
