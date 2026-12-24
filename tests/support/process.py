@@ -1,5 +1,6 @@
 """Subprocess results and missing-tool responses for command tests."""
 
+import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -30,6 +31,26 @@ def missing_tool(tool: str) -> Callable[[str, str], Path]:
         return Path("/usr/bin") / name
 
     return require
+
+
+def install_fake_blood(directory: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Put a `blood` on PATH that logs its selected release and arguments, and moves
+    package.lock to that release on `pkg update`. Returns the log."""
+    directory.mkdir()
+    log = directory / "calls.txt"
+    log.touch()
+    blood = directory / "blood"
+    blood.write_text(
+        "#!/bin/sh\n"
+        f'echo "${{BLOOD_TOOLCHAIN:-installed}}: $*" >> "{log}"\n'
+        'if [ "$*" = "pkg update" ]; then\n'
+        '  sed -i "s#refs/tags/v[0-9.]*#refs/tags/v$BLOOD_TOOLCHAIN#" package.lock\n'
+        "fi\n",
+        encoding="utf-8",
+    )
+    blood.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{directory}:{os.environ['PATH']}")
+    return log
 
 
 def refuse_new_processes(monkeypatch: pytest.MonkeyPatch) -> None:

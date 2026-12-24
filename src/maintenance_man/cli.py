@@ -9,6 +9,7 @@ from typing import Annotated, NoReturn, get_args
 import cyclopts
 
 from maintenance_man import __version__, output, paths
+from maintenance_man.blood import BloodError
 from maintenance_man.config import (
     ConfigError,
     ProjectNotFoundError,
@@ -64,6 +65,7 @@ _HANDLED_ERRORS = (
     ProjectNotFoundError,
     ToolNotFoundError,
     ScanError,
+    BloodError,
     GradleError,
     RevisionError,
     OutdatedCheckError,

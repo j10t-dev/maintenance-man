@@ -19,7 +19,7 @@ from maintenance_man.services import deploy as deploy_service
 from maintenance_man.storage import load_activity
 from maintenance_man.vcs import RevisionError
 from tests.fakes import RecordingEmit
-from tests.support.projects import make_activity, make_project
+from tests.support.projects import make_activity, make_project, seed_blood_project
 from tests.support.repository import copy_jj_repository, fail_repository_method
 
 
@@ -153,11 +153,21 @@ def test_deploy_all_reports_gates_steps_results_and_activity(
     assert runs == [
         (
             ("build", projects["deployed"].path),
-            {"timeout": 600, "label": "Build for deployed", "error": BuildError},
+            {
+                "timeout": 600,
+                "label": "Build for deployed",
+                "error": BuildError,
+                "extra_env": {},
+            },
         ),
         (
             ("deploy", projects["deployed"].path),
-            {"timeout": 600, "label": "Deploy for deployed", "error": DeployError},
+            {
+                "timeout": 600,
+                "label": "Deploy for deployed",
+                "error": DeployError,
+                "extra_env": {},
+            },
         ),
     ]
     assert emit.events == [
@@ -366,3 +376,40 @@ def test_deploy_project_without_healthcheck_url_runs_no_health_check(
     assert emit.events[-1] == DeployStepFinished("api", DeployStep.DEPLOY)
     assert health_checks == []
     assert not emit.of_type(HealthChecked)
+
+
+@pytest.mark.parametrize("step", ["build", "deploy"])
+def test_given_blood_project_when_built_or_deployed_then_locked_release_is_selected(
+    mm_home, tmp_path, step
+) -> None:
+    project = seed_blood_project(tmp_path, "demo", test_unit="true").model_copy(
+        update={
+            "build_command": "true",
+            "deploy_command": "true",
+            f"{step}_command": 'test "$BLOOD_TOOLCHAIN" = 0.0.22',
+        }
+    )
+
+    result = deploy_service.deploy_project(
+        "demo",
+        project,
+        healthcheck_url=None,
+        build=True,
+        force=True,
+        emit=RecordingEmit(),
+    )
+
+    assert (result.build_status, result.deploy_status) == ("passed", "passed")
+
+
+def test_given_blood_project_without_lock_when_built_then_failed_build_recorded(
+    mm_home, tmp_path
+) -> None:
+    project = make_project(tmp_path, package_manager="blood", build_command="true")
+
+    with pytest.raises(BuildError, match=r"package\.lock"):
+        deploy_service.build_project("demo", project)
+
+    recorded = load_activity(paths.activity_path())["demo"].last_build
+    assert recorded is not None
+    assert recorded.success is False

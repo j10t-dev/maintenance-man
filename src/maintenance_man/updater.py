@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from maintenance_man import gradle
+from maintenance_man.blood import command_env, unreached_release_reason
 from maintenance_man.gradle import GradleError
 from maintenance_man.models.config import PackageManager, ProjectConfig
 from maintenance_man.models.events import (
@@ -116,7 +117,11 @@ def run_test_phases(
         emit(TestCommandStarted(command))
         try:
             run_shell_command(
-                command, project_path, timeout=600, label=f"{phase_name} tests"
+                command,
+                project_path,
+                timeout=600,
+                label=f"{phase_name} tests",
+                extra_env=command_env(project, error=ProcessError),
             )
         except ProcessError as exc:
             emit(FindingStepFailed("test", str(exc)))
@@ -306,7 +311,7 @@ def _apply_package_commands(
         emit(FindingStepFailed("inspect", str(exc)))
         return ApplyFailed(discardable=False)
     if changed:
-        return Applied()
+        return _check_applied_release(project, group, emit)
     emit(
         FindingStepFailed(
             "package command",
@@ -314,6 +319,18 @@ def _apply_package_commands(
             f"transitive or already at {group.target_version}. Run mm scan again.",
         )
     )
+    return ApplyFailed()
+
+
+def _check_applied_release(
+    project: ProjectConfig, group: FindingGroup, emit: Emit
+) -> ApplyOutcome:
+    if project.package_manager != "blood":
+        return Applied()
+    reason = unreached_release_reason(project.path, group.target_version)
+    if reason is None:
+        return Applied()
+    emit(FindingStepFailed("package command", reason))
     return ApplyFailed()
 
 

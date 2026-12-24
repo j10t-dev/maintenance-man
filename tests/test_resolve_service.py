@@ -40,7 +40,13 @@ from tests.support.findings import (
     make_update,
     make_vuln,
 )
-from tests.support.projects import seed_gradle_project, seed_project
+from tests.support.process import install_fake_blood
+from tests.support.projects import (
+    blood_lock,
+    seed_blood_project,
+    seed_gradle_project,
+    seed_project,
+)
 from tests.support.repository import (
     commit_descriptions,
     commit_file,
@@ -825,3 +831,40 @@ def test_given_repair_missing_saved_target_when_continuing_then_bookmark_stays(
     saved = load_scan_results("api").updates[0]
     assert saved.state == Failed(flow=Workflow.RESOLVE, phase="unit")
     assert repo.resolve_revision(revision=_BOOKMARK) == base
+
+
+@pytest.mark.parametrize(
+    ("repaired_release", "outcome"),
+    [
+        ("0.0.23", Outcome.SUCCEEDED),
+        ("0.0.24", Outcome.SUCCEEDED),
+        ("0.0.22", Outcome.FAILED),
+    ],
+    ids=["reached-release", "newer-release", "left-old-release"],
+)
+def test_given_blood_repair_when_continued_then_it_must_reach_the_saved_release(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    repaired_release: str,
+    outcome: Outcome,
+) -> None:
+    install_fake_blood(tmp_path / "bin", monkeypatch)
+    project = seed_blood_project(tmp_path, "api", test_unit="false")
+    assert _resolve(project) is Outcome.FAILED
+    repo = JjRepository(project.path)
+    write_file(repo, "package.lock", blood_lock(repaired_release))
+    write_file(repo, "main.blood", "repaired")
+    repo.commit(message="repair")
+    repaired = project.model_copy(
+        update={"test_unit": f'test "$BLOOD_TOOLCHAIN" = {repaired_release}'}
+    )
+    emit = RecordingEmit()
+
+    assert _resolve(repaired, continue_=True, emit=emit) is outcome
+
+    assert [event.step for event in emit.of_type(FindingStepFailed)] == (
+        [] if outcome is Outcome.SUCCEEDED else ["prepare"]
+    )
+    assert [event.target for event in emit.of_type(FindingPassed)] == (
+        [repaired_release] if outcome is Outcome.SUCCEEDED else []
+    )

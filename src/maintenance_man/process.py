@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from contextlib import nullcontext
 from pathlib import Path
 from tempfile import TemporaryFile
@@ -51,6 +51,7 @@ def run_logged(
     shell: bool = False,
     stdin: int | None = None,
     capture: bool = False,
+    extra_env: Mapping[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run *cmd* with its logs hidden on success and replayed on stderr on failure.
 
@@ -61,13 +62,14 @@ def run_logged(
     prompt that opens ``/dev/tty`` appears.  Ctrl-C still reaches the child.
     Interactive scripts should run with ``--verbose`` or prompt on ``/dev/tty``.
     ``capture=True`` also returns the two streams for the caller to parse.
+    ``extra_env`` adds to the child's environment.
     """
     with TemporaryFile() as stdout, TemporaryFile() as stderr:
         try:
             child = subprocess.Popen(
                 cmd,
                 cwd=cwd,
-                env=project_env(),
+                env=project_env() | dict(extra_env or {}),
                 shell=shell,
                 executable="/bin/bash" if shell else None,
                 stdin=stdin,
@@ -135,9 +137,18 @@ def run_shell_command(
     timeout: int,
     label: str,
     error: type[Exception] = ProcessError,
+    extra_env: Mapping[str, str] | None = None,
 ) -> None:
     """Run a configured command string through Bash; see :func:`run_logged`."""
-    run_logged(command, cwd, timeout=timeout, label=label, error=error, shell=True)
+    run_logged(
+        command,
+        cwd,
+        timeout=timeout,
+        label=label,
+        error=error,
+        shell=True,
+        extra_env=extra_env,
+    )
 
 
 def _follow(

@@ -1,7 +1,8 @@
-"""Update commands for the uv, bun and mvn package managers."""
+"""Update commands for the uv, bun, mvn and blood package managers."""
 
 from pathlib import Path
 
+from maintenance_man.blood import BloodError, locked_release
 from maintenance_man.bun_dependencies import (
     BunDependencyError,
     registry_declared_bun_names,
@@ -23,7 +24,8 @@ def update_commands(
     Raises UpdateCommandError for Gradle, whose saved targets go through the
     Gradle adapter, and for a workspace whose manifest cannot be read. For bun,
     raises UpdateCommandError unless *pkg* is registry-declared in *workspace* and
-    resolves there to *installed*. uv and mvn do not read *installed*.
+    resolves there to *installed*; for blood, unless the lock is at *installed*. uv
+    and mvn do not read *installed*.
     """
     match manager:
         case "uv":
@@ -40,6 +42,8 @@ def update_commands(
                 ],
                 ["mvn", "versions:commit"],
             ]
+        case "blood":
+            return _blood_update_commands(installed, version, workspace)
         case "gradle":
             msg = (
                 "Gradle updates are applied through the Gradle adapter, not a "
@@ -83,3 +87,16 @@ def _uv_update_commands(pkg: str, version: str, workspace: Path) -> list[list[st
         else ["uv", "add", "--group", group, f"{pkg}=={version}"]
         for group in groups
     ]
+
+
+def _blood_update_commands(
+    installed: str, version: str, workspace: Path
+) -> list[list[str]]:
+    try:
+        locked = locked_release(workspace)
+    except BloodError as e:
+        raise UpdateCommandError(str(e)) from e
+    if locked != installed:
+        msg = f"blood is at {locked}, not {installed} as scanned. Run mm scan again."
+        raise UpdateCommandError(msg)
+    return [["env", f"BLOOD_TOOLCHAIN={version}", "blood", "pkg", "update"]]

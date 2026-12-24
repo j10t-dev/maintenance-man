@@ -2,6 +2,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from maintenance_man.blood import BloodError
 from maintenance_man.config import ordered_unique_project_names
 from maintenance_man.gradle import GradleError
 from maintenance_man.models.config import MmConfig, ProjectConfig
@@ -22,6 +23,7 @@ from maintenance_man.vcs_workflow import sync_main
 
 SCAN_ERRORS = (
     ScanError,
+    BloodError,
     GradleError,
     OutdatedCheckError,
     ToolNotFoundError,

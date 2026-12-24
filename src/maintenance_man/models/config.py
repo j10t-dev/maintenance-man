@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, NonNegativeInt
 
-type PackageManager = Literal["bun", "uv", "mvn", "gradle"]
+type PackageManager = Literal["bun", "uv", "mvn", "gradle", "blood"]
 
 
 class DefaultsConfig(BaseModel):

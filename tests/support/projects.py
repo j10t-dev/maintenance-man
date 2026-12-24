@@ -98,4 +98,48 @@ def seed_gradle_project(tmp_path: Path, name: str, **overrides: Any) -> ProjectC
     return project
 
 
+def blood_lock(release: str) -> str:
+    """A package.lock in Blood's own layout: one tagged package and its dependency."""
+    commit = release.replace(".", "").rjust(40, "0")
+    return f"""\
+Lock {{
+  deps: [
+    LockedDep {{
+      name: "http"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v{release}"
+      commit: "{commit}"
+      path: "pkg/http"
+      deps: ["tls"]
+    }}
+    LockedDep {{
+      name: "tls"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      commit: "{commit}"
+      path: "pkg/tls"
+    }}
+  ]
+}}
+"""
+
+
+def seed_blood_project(tmp_path: Path, name: str, *, test_unit: str) -> ProjectConfig:
+    """Copy a jj repository locked to Blood 0.0.22 and save an update to 0.0.23."""
+    project = make_project(
+        tmp_path / name, package_manager="blood", test_unit=test_unit
+    )
+    repo = copy_jj_repository(project.path)
+    write_file(repo, "package.lock", blood_lock("0.0.22"))
+    commit_to_main(repo, "blood project")
+    update = make_update(
+        pkg_name="blood", installed_version="0.0.22", latest_version="0.0.23"
+    )
+    scan = make_scan_result(vulns=[], updates=[update], package_manager="blood")
+    scan.project_name = name
+    save_scan_results(name, scan)
+    return project
+
+
 FIXTURES_DIR = Path(__file__).parents[1] / "fixtures"

@@ -537,7 +537,11 @@ def test_given_passing_findings_when_processed_then_each_is_committed_and_bookma
         stdin=subprocess.DEVNULL,
     )
     assert phase.call_args_list[0] == call(
-        "bun test", project_path, timeout=600, label="unit tests"
+        "bun test",
+        project_path,
+        timeout=600,
+        label="unit tests",
+        extra_env={},
     )
 
 

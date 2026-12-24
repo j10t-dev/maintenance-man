@@ -5,6 +5,7 @@ import pytest
 
 from maintenance_man import package_managers
 from maintenance_man.package_managers import UpdateCommandError, update_commands
+from tests.support.projects import blood_lock
 
 
 @pytest.mark.parametrize(
@@ -161,3 +162,25 @@ def test_given_gradle_when_update_commands_are_built_then_error_points_to_the_ad
         match="Gradle updates are applied through the Gradle adapter",
     ):
         update_commands("gradle", "room", "1.0.0", "2.8.5", tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("installed", "expected"),
+    [
+        ("0.0.22", [["env", "BLOOD_TOOLCHAIN=0.0.23", "blood", "pkg", "update"]]),
+        ("0.0.21", "blood is at 0.0.22, not 0.0.21 as scanned. Run mm scan again."),
+    ],
+    ids=["as-scanned", "moved"],
+)
+def test_given_blood_lock_when_update_commands_built_then_guard_decides(
+    tmp_path: Path, installed: str, expected: list[list[str]] | str
+) -> None:
+    (tmp_path / "package.lock").write_text(blood_lock("0.0.22"), encoding="utf-8")
+
+    if isinstance(expected, str):
+        with pytest.raises(UpdateCommandError) as error:
+            update_commands("blood", "blood", installed, "0.0.23", tmp_path)
+        assert str(error.value) == expected
+        return
+
+    assert update_commands("blood", "blood", installed, "0.0.23", tmp_path) == expected

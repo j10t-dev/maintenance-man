@@ -43,10 +43,11 @@ from tests.support.findings import (
     make_vuln,
 )
 from tests.support.gradle import GRADLE_FIXTURES, catalogue_apply_task
-from tests.support.process import refuse_new_processes
+from tests.support.process import install_fake_blood, refuse_new_processes
 from tests.support.projects import (
     make_config,
     make_project,
+    seed_blood_project,
     seed_gradle_project,
     seed_project,
     write_bun_manifest,
@@ -666,3 +667,82 @@ def _main_catalogue_text(project: ProjectConfig) -> str:
 
 def _catalogue_text(project: ProjectConfig) -> str:
     return (project.path / GRADLE_CATALOGUE_RELPATH).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("test_unit", "outcome", "release", "calls"),
+    [
+        pytest.param(
+            'test "$BLOOD_TOOLCHAIN" = 0.0.23',
+            Outcome.SUCCEEDED,
+            "0.0.23",
+            ["0.0.23: pkg update", "installed: update"],
+            id="tests-pass",
+        ),
+        pytest.param(
+            "false", Outcome.FAILED, "0.0.22", ["0.0.23: pkg update"], id="tests-fail"
+        ),
+    ],
+)
+def test_given_blood_update_when_updating_then_only_a_tested_release_is_installed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    test_unit: str,
+    outcome: Outcome,
+    release: str,
+    calls: list[str],
+) -> None:
+    log = install_fake_blood(tmp_path / "bin", monkeypatch)
+    project = seed_blood_project(tmp_path, "api", test_unit=test_unit)
+
+    result = _update_api(project)
+
+    assert result.outcome is outcome
+    lock = run_jj(project.path, "file", "show", "-r", "main", "package.lock").stdout
+    assert f"refs/tags/v{release}" in lock
+    assert log.read_text(encoding="utf-8").splitlines() == calls
+
+
+def test_given_failed_compiler_update_when_rerun_then_only_it_is_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = install_fake_blood(tmp_path / "bin", monkeypatch)
+    blood = tmp_path / "bin" / "blood"
+    working = blood.read_text(encoding="utf-8")
+    blood.write_text(working + '[ "$*" != update ]\n', encoding="utf-8")
+    project = seed_blood_project(tmp_path, "api", test_unit="true")
+    emit = RecordingEmit()
+
+    result = _update_api(project, emit=emit)
+
+    assert result.outcome is Outcome.FAILED
+    assert emit.of_type(Promoted) == [Promoted()]
+    assert [event.operation for event in emit.of_type(OperationFailed)] == [
+        "compiler update"
+    ]
+
+    commit_to_main(JjRepository(project.path), "later work")
+    blood.write_text(working, encoding="utf-8")
+    assert _update_api(project).outcome is Outcome.SUCCEEDED
+    assert log.read_text(encoding="utf-8").splitlines() == [
+        "0.0.23: pkg update",
+        "installed: update",
+        "installed: update",
+    ]
+    assert load_scan_results("api").findings == ()
+
+
+def test_given_lock_left_at_another_release_when_updating_then_apply_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_fake_blood(tmp_path / "bin", monkeypatch)
+    (tmp_path / "bin" / "blood").write_text(
+        "#!/bin/sh\necho changed > other.txt\n", encoding="utf-8"
+    )
+    project = seed_blood_project(tmp_path, "api", test_unit="true")
+
+    assert _update_api(project).outcome is Outcome.FAILED
+
+    assert load_scan_results("api").updates[0].state == Failed(
+        flow=Workflow.UPDATE, phase="apply"
+    )

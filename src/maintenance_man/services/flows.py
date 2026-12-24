@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from maintenance_man.blood import BloodError, update_installed_compiler
 from maintenance_man.models.config import ProjectConfig
 from maintenance_man.models.events import (
     Emit,
@@ -129,11 +130,12 @@ def finalise_local_changes(
     *,
     emit: Emit,
 ) -> Outcome:
-    """Promote the flow's bookmark to local main, then complete its Ready findings.
+    """Promote the flow's bookmark to local main, update the installed compiler of a
+    Blood project, then complete the flow's Ready findings.
 
     Succeeds without effects when the flow has no Ready finding. Each failure is
-    emitted as OperationFailed and returns FAILED. A promotion or refresh failure
-    leaves the Ready findings and the bookmark for a later retry; a
+    emitted as OperationFailed and returns FAILED. A promotion, refresh or compiler
+    failure leaves the Ready findings and the bookmark for a later retry; a
     bookmark-cleanup failure after completion is reported and the next run
     recreates the bookmark.
     """
@@ -142,7 +144,8 @@ def finalise_local_changes(
     bookmark = WORKFLOW_BOOKMARKS[flow]
     repo = JjRepository(project_path)
     try:
-        repo.promote_bookmark_to_main(bookmark=bookmark)
+        if not repo.is_ancestor(ancestor=bookmark, descendant="main"):
+            repo.promote_bookmark_to_main(bookmark=bookmark)
     except RevisionError as exc:
         emit(
             PromotionFailed(
@@ -156,8 +159,20 @@ def finalise_local_changes(
     except RevisionError as exc:
         emit(OperationFailed("workspace refresh", project_name, str(exc)))
         return Outcome.FAILED
-    complete_ready_findings(scan_result, project_name, flow=flow)
     emit(Promoted())
+    if scan_result.package_manager == "blood":
+        try:
+            update_installed_compiler(project_path)
+        except BloodError as exc:
+            emit(
+                OperationFailed(
+                    "compiler update",
+                    project_name,
+                    f"{exc} · rerun mm {flow.value} {project_name} or run blood update",
+                )
+            )
+            return Outcome.FAILED
+    complete_ready_findings(scan_result, project_name, flow=flow)
     try:
         repo.delete_bookmark(bookmark=bookmark)
     except RevisionError as exc:

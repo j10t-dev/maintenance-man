@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, ValidationError
 
 from maintenance_man import paths
+from maintenance_man.blood import scan_blood
 from maintenance_man.bun_dependencies import (
     BunDependencyError,
     registry_declared_bun_names,
@@ -79,6 +80,7 @@ def scan_project(
         msg = f"Project path does not exist: {project_path}"
         raise FileNotFoundError(msg)
     package_statuses: list[PackageStatusFinding] = []
+    notes: list[str] = []
     with PublicationLookupContext(paths.publications_dir(), clock=clock) as publication:
         match project.package_manager:
             case "gradle":
@@ -99,6 +101,10 @@ def scan_project(
                 updates = _check_outdated(
                     project, vulns, min_version_age_days, publication
                 )
+            case "blood":
+                vulns = []
+                updates, notes = scan_blood(project_path)
+                secrets = _requested_secrets(project)
             case "bun" | "mvn":
                 vulns, secrets = _run_trivy_scan(
                     project_path,
@@ -118,6 +124,7 @@ def scan_project(
         secrets=secrets,
         updates=updates,
         package_statuses=package_statuses,
+        notes=notes,
     )
     save_scan_results(project_name, scan_result)
     return scan_result

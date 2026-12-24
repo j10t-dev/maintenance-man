@@ -8,8 +8,9 @@ For driving and proving Maintenance Man end to end, read and apply [.agents/skil
 
 - Python 3.14 and `uv`
 - `jj` and `git` on `PATH` (default test suite runs against real `jj` repositories; needs no network)
-- `trivy` (required for scanning, except `uv` projects with `scan_secrets = false`)
+- `trivy` (required for scanning, except `uv` and `blood` projects with `scan_secrets = false`)
 - JDK 21 and a project Gradle wrapper for `gradle` projects
+- `blood` on `PATH` for updating `blood` projects
 
 ## Development checks and constraints
 

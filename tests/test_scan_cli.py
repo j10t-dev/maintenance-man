@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from maintenance_man import finding_selection, scan_table, scanner
+from maintenance_man.blood import BloodReport
 from maintenance_man.cli import ExitCode
 from maintenance_man.models.scan import (
     GradleBlock,
@@ -569,3 +570,69 @@ def test_scan_blocked_no_fix_vulnerability_exit(
     )
     expected = 3 if with_updates else 0
     assert run_mm("scan", *scope) == expected
+
+
+def test_given_outdated_blood_project_when_scanned_then_all_findings_and_notes_show(
+    mm_home: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_config(
+        mm_home,
+        f'[projects.site]\npath = "{tmp_path}"\npackage_manager = "blood"\n',
+    )
+    update = make_update(
+        pkg_name="blood", installed_version="0.0.22", latest_version="0.0.23"
+    )
+    monkeypatch.setattr(
+        "maintenance_man.services.scan.scan_project", scanner.scan_project
+    )
+    notes = ["Blood 0.0.23 release notes: https://example.test", "No advisories"]
+    monkeypatch.setattr(
+        scanner, "scan_blood", lambda _path: BloodReport([update], notes)
+    )
+
+    monkeypatch.setattr(scanner, "scan_secrets", lambda *_: [_SECRET])
+
+    assert run_mm("scan", "site") == ExitCode.UPDATES_FOUND
+
+    captured = capsys.readouterr()
+    assert [line.split("\t")[1:3] for line in captured.out.splitlines()] == [
+        ["secret", "secrets.env"],
+        ["update", "blood"],
+    ]
+    assert captured.err.splitlines()[-2:] == notes
+
+
+@pytest.mark.parametrize(
+    ("scope", "reported"),
+    [(("one",), ["one"]), ((), ["one", "two"])],
+    ids=["single", "batch"],
+)
+def test_given_blood_projects_without_locks_when_scanned_then_each_is_reported(
+    mm_home: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    scope: tuple[str, ...],
+    reported: list[str],
+) -> None:
+    monkeypatch.setattr(
+        "maintenance_man.services.scan.scan_project", scanner.scan_project
+    )
+    for name in ("one", "two"):
+        (tmp_path / name).mkdir()
+    write_config(
+        mm_home,
+        "".join(
+            f'[projects.{name}]\npath = "{tmp_path / name}"\n'
+            'package_manager = "blood"\n'
+            for name in ("one", "two")
+        ),
+    )
+
+    assert run_mm("scan", *scope) == ExitCode.ERROR
+
+    errors = capsys.readouterr().err.replace("\n", "")
+    assert [n for n in ("one", "two") if f"{n}/package.lock" in errors] == reported

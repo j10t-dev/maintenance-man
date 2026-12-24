@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Literal
 
 from maintenance_man import paths
+from maintenance_man.blood import command_env
 from maintenance_man.deployer import (
     BuildError,
     DeployError,
@@ -181,13 +182,15 @@ def _run_recorded(
             commit_id=commit_id if success and not build else None,
         )
 
+    error = BuildError if build else DeployError
     try:
         run_shell_command(
             command,
             project.path,
             timeout=600,
             label=f"{'Build' if build else 'Deploy'} for {project_name}",
-            error=BuildError if build else DeployError,
+            error=error,
+            extra_env=command_env(project, error=error),
         )
     except BuildError, DeployError:
         record(False)

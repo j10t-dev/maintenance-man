@@ -1,3 +1,4 @@
+from maintenance_man.blood import locked_release, unreached_release_reason
 from maintenance_man.gradle import validate_gradle_recovery
 from maintenance_man.models.config import ProjectConfig
 from maintenance_man.models.events import (
@@ -338,7 +339,9 @@ def _retest_blockers(
                 blocker.pkg_name,
                 False,
                 blocker.installed_version,
-                blocker.target_version,
+                locked_release(project.path)
+                if project.package_manager == "blood"
+                else blocker.target_version,
             )
         )
     return True
@@ -348,16 +351,21 @@ def _repair_sets_saved_targets(
     project: ProjectConfig, failed: list[FindingGroup], *, emit: Emit
 ) -> bool:
     for blocker in failed:
-        if blocker.gradle_target is None:
-            continue
-        block = validate_gradle_recovery(project, blocker.gradle_target)
-        if block is not None:
-            emit(
-                FindingStepFailed(
-                    "prepare",
-                    "The committed repair does not set the saved catalogue "
-                    f"target: {block.reason}",
-                )
-            )
+        reason = _unset_target_reason(project, blocker)
+        if reason is not None:
+            emit(FindingStepFailed("prepare", reason))
             return False
     return True
+
+
+def _unset_target_reason(project: ProjectConfig, blocker: FindingGroup) -> str | None:
+    if project.package_manager == "blood":
+        return unreached_release_reason(project.path, blocker.target_version)
+    if blocker.gradle_target is None:
+        return None
+    block = validate_gradle_recovery(project, blocker.gradle_target)
+    if block is None:
+        return None
+    return (
+        f"The committed repair does not set the saved catalogue target: {block.reason}"
+    )

@@ -101,15 +101,13 @@ class EventRenderer:
             print_scan_result(result, elapsed_s=event.elapsed_s)
         else:
             print_blocked_findings(result, self.flow)
-        if result.has_findings or self.batch:
-            return
-        if event.elapsed_s is None:
-            output.notice(f"No findings in {result.project_name}")
-        else:
-            output.notice(
-                f"No findings in {result.project_name} · "
-                f"scanned in {event.elapsed_s:.1f}s"
-            )
+        if not (result.has_findings or self.batch):
+            elapsed = event.elapsed_s
+            suffix = "" if elapsed is None else f" · scanned in {elapsed:.1f}s"
+            output.notice(f"No findings in {result.project_name}{suffix}")
+        if self.flow == "scan":
+            for note in result.notes:
+                output.notice(note)
 
     @__call__.register
     def _render_missing_test_config(self, event: MissingTestConfig) -> None:

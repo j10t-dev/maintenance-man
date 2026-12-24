@@ -230,7 +230,7 @@ class UpdateFinding(_FindingBase):
 class ScanResult(BaseModel):
     """The last explicit scan's findings and their pending lifecycle;
     resolve_repair_base holds the resolve tip a committed repair sits on until
-    that repair is saved as Ready."""
+    that repair is saved as Ready. notes are facts to show with the findings."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -241,6 +241,7 @@ class ScanResult(BaseModel):
     secrets: list[SecretFinding] = []
     updates: list[UpdateFinding] = []
     package_statuses: list[PackageStatusFinding] = []
+    notes: list[str] = []
     resolve_repair_base: str | None = None
 
     @property

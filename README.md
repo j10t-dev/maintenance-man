@@ -4,7 +4,7 @@ Config-driven CLI for routine maintenance of personal projects. Status: active.
 
 ## What it does
 
-`mm` scans local projects (`uv`, `bun`, `mvn`, `gradle`) for vulnerabilities, dependency updates and exposed secrets, applies passing updates in isolated `jj` workspaces after running each project's test suite, builds deploy artefacts, and deploys with optional healthcheck validation.
+`mm` scans local projects (`uv`, `bun`, `mvn`, `gradle`, `blood`) for vulnerabilities, dependency updates and exposed secrets, applies passing updates in isolated `jj` workspaces after running each project's test suite, builds deploy artefacts, and deploys with optional healthcheck validation.
 
 Projects are expected to be colocated `jj`/Git repos with an `origin` remote and `main` bookmark. `mm update` works on `mm/update-dependencies` and promotes passing updates to local `main` (publish with `mm sync`); `mm resolve` checks out `mm/resolve-dependencies` in place to repair failed updates.
 
@@ -26,7 +26,7 @@ healthcheck_url = "http://healthchecker:8080"
 
 [projects.example]
 path = "/home/myuser/dev/example"
-package_manager = "uv"                              # uv | bun | mvn | gradle
+package_manager = "uv"                              # uv | bun | mvn | gradle | blood
 test_unit = "uv run pytest"
 test_integration = "uv run pytest -m integration"
 test_component = "uv run pytest -m docker"
@@ -65,6 +65,15 @@ Commands (run `mm --help` for full flags; pass `--verbose` to stream subprocess 
 - `mm build PROJECT` — run `build_command`
 - `mm deploy PROJECT` — run `deploy_command` and verify healthcheck
 - `mm todo [PROJECT...]` — show `TODO.md` items
+
+## Blood projects
+
+A `blood` project has `package.blood` and `package.lock` at the top of its repository, and depends on at least one of Blood's own packages and no others.
+
+- `mm scan` reports a newer Blood release with a link to its release notes. The minimum release age does not apply, because only the latest release gets fixes. No vulnerability database covers Blood, so `mm scan` says whether Blood has published any security advisories instead of matching them.
+- `mm update` runs `blood pkg update` and your tests with the new release. If they pass, it promotes the change and runs `blood update` to install the latest compiler. If they fail, the installed compiler is unchanged.
+- `mm test`, `mm build`, `mm deploy` and the tests in `mm update` and `mm resolve` run with the release in `package.lock`, through `BLOOD_TOOLCHAIN`. Nothing is pinned in `package.blood`.
+- To repair a failed update by hand after `mm resolve`, set `BLOOD_TOOLCHAIN` to the new release for your own `blood` commands.
 
 ## Build and test
 
