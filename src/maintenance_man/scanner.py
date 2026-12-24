@@ -423,6 +423,8 @@ def _parse_uv_audit_vulns(stdout: str, stderr: str) -> list[VulnFinding]:
 def _read_advisory_detail(current: VulnFinding, line: str) -> None:
     if (match := _UV_AUDIT_FIXED_RE.match(line)) and current.fixed_version is None:
         current.fixed_version = match.group("versions")
+    elif line == _UV_AUDIT_NO_FIX_LINE and current.fixed_version is None:
+        return
     elif match := _UV_AUDIT_URL_RE.match(line):
         current.primary_url = match.group("url")
     else:
@@ -460,6 +462,7 @@ _UV_AUDIT_PACKAGE_RE = re.compile(
 )
 _UV_AUDIT_VULN_RE = re.compile(r"^-\s+(?P<id>[A-Z]+-[^:]+):\s+(?P<title>.+)$")
 _UV_AUDIT_FIXED_RE = re.compile(r"^\s+Fixed in:\s+(?P<versions>\S+(?:,\s+\S+)*)\s*$")
+_UV_AUDIT_NO_FIX_LINE = "  No fix versions available"
 _UV_AUDIT_URL_RE = re.compile(r"^\s+Advisory information:\s+(?P<url>\S+)\s*$")
 _UV_AUDIT_FOUND_RE = re.compile(r"^Found (?P<count>no|\d+) known vulnerabilit")
 

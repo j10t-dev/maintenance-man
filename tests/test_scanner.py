@@ -158,7 +158,9 @@ def _demo_finding(fixed_version: str | None) -> VulnFinding:
             id="advisory-with-fix-list",
         ),
         pytest.param(
-            _UV_ONE_ADVISORY.replace("  Fixed in: 1.0.1, 2.0.0\n\n", ""),
+            _UV_ONE_ADVISORY.replace(
+                "  Fixed in: 1.0.1, 2.0.0", "  No fix versions available"
+            ),
             _UV_FOUND_ONE,
             [_demo_finding(None)],
             id="advisory-without-fix",
