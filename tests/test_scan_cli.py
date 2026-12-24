@@ -8,6 +8,8 @@ from maintenance_man import finding_selection, scan_table, scanner
 from maintenance_man.cli import ExitCode
 from maintenance_man.models.scan import (
     GradleBlock,
+    PackageStatus,
+    PackageStatusFinding,
     ScanResult,
     SecretFinding,
     Severity,
@@ -32,6 +34,20 @@ _SECRET = SecretFinding(
     severity=Severity.HIGH,
 )
 _ADVISORY = {"fixed_version": None, "status": "affected"}
+
+
+_STATUS_SCAN = make_scan_result(vulns=[], updates=[]).model_copy(
+    update={
+        "package_statuses": [
+            PackageStatusFinding(pkg_name="aioredis", status=PackageStatus.ARCHIVED),
+            PackageStatusFinding(
+                pkg_name="bad-pkg",
+                status=PackageStatus.QUARANTINED,
+                reason="contains malware",
+            ),
+        ]
+    }
+)
 
 
 def _scan(
@@ -169,6 +185,14 @@ def _scan(
             ["vuln\ta[b]\t1.0.0\t1.0.1\tHIGH\tCVE-[x]\t-\tfixed\t-"],
             id="brackets-stay-literal",
         ),
+        pytest.param(
+            _STATUS_SCAN,
+            [
+                "status\taioredis\t-\t-\t-\t-\t-\tarchived\t-",
+                "status\tbad-pkg\t-\t-\t-\t-\t-\tquarantined\tcontains malware",
+            ],
+            id="package-statuses",
+        ),
     ],
 )
 def test_given_scan_result_when_piped_then_each_finding_is_one_whole_record(
@@ -290,6 +314,17 @@ def _unwrap_footer(lines: list[str]) -> list[str]:
                 "  ! advisory  low       no fix     org.example:shared · CVE-A",
             ],
             id="fixed-vulnerability-and-advisory-kinds",
+        ),
+        pytest.param(
+            120,
+            _STATUS_SCAN,
+            [
+                "vulnerable · 2 findings",
+                "  kind           severity  versions  package / detail",
+                "  ! archived     -         -         aioredis",
+                "  ! quarantined  -         -         bad-pkg · contains malware",
+            ],
+            id="package-statuses",
         ),
     ],
 )
@@ -438,7 +473,7 @@ def test_batch_scan_without_trivy_scans_uv_and_exits_error(
         "maintenance_man.services.scan.scan_project", scanner.scan_project
     )
     monkeypatch.setattr("maintenance_man.scanner.require_tool", missing_tool("trivy"))
-    monkeypatch.setattr("maintenance_man.scanner._run_uv_audit", lambda path: [])
+    monkeypatch.setattr("maintenance_man.scanner._run_uv_audit", lambda path: ([], []))
     for name, (_, source) in scanner._OUTDATED.items():
         monkeypatch.setitem(scanner._OUTDATED, name, (lambda project: [], source))
     assert run_mm("scan") == ExitCode.ERROR
@@ -460,6 +495,34 @@ def test_given_saved_project_when_scanned_then_exit_code_reflects_findings(
     mm_home_with_projects: Path, argv: tuple[str, ...], expected: int
 ) -> None:
     assert run_mm(*argv) == expected
+
+
+@pytest.mark.parametrize("scope", [("sample",), ()], ids=["single", "batch"])
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (PackageStatus.ARCHIVED, ExitCode.OK),
+        (PackageStatus.DEPRECATED, ExitCode.OK),
+        (PackageStatus.QUARANTINED, ExitCode.VULNS_FOUND),
+    ],
+)
+def test_given_only_a_package_status_when_scanned_then_quarantine_alone_exits_two(
+    mm_home, tmp_path, monkeypatch, scope, status, expected
+):
+    mm_home.mkdir(parents=True, exist_ok=True)
+    write_config(
+        mm_home, f'[projects.sample]\npath = "{tmp_path}"\npackage_manager = "uv"\n'
+    )
+    result = make_scan_result(vulns=[], updates=[]).model_copy(
+        update={
+            "package_statuses": [PackageStatusFinding(pkg_name="demo", status=status)]
+        }
+    )
+    monkeypatch.setattr(
+        "maintenance_man.services.scan.scan_project", lambda *args, **kwargs: result
+    )
+
+    assert run_mm("scan", *scope) == expected
 
 
 @pytest.mark.parametrize("scope", [("sample",), ()], ids=["single", "batch"])

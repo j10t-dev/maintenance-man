@@ -72,7 +72,7 @@ def scan_all(cfg: MmConfig, *, emit: Emit) -> ScanSummary:
         if not result.has_findings:
             clean.append(project_name)
     return ScanSummary(
-        any(result.has_actionable_vulns for result in results),
+        any(result.is_vulnerable for result in results),
         any(result.updates for result in results),
         had_error,
         tuple(clean),

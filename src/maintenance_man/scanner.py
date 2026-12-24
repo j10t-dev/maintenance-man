@@ -4,7 +4,7 @@ import subprocess
 from collections.abc import Callable, Collection, Iterator
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, ValidationError
 
@@ -40,6 +40,8 @@ from maintenance_man.models.gradle import (
 )
 from maintenance_man.models.scan import (
     GradleBlock,
+    PackageStatus,
+    PackageStatusFinding,
     ScanResult,
     SecretFinding,
     Severity,
@@ -76,6 +78,7 @@ def scan_project(
     if not project_path.exists():
         msg = f"Project path does not exist: {project_path}"
         raise FileNotFoundError(msg)
+    package_statuses: list[PackageStatusFinding] = []
     with PublicationLookupContext(paths.publications_dir(), clock=clock) as publication:
         match project.package_manager:
             case "gradle":
@@ -90,7 +93,7 @@ def scan_project(
                 )
                 secrets = _requested_secrets(project)
             case "uv":
-                vulns = _run_uv_audit(project_path)
+                vulns, package_statuses = _run_uv_audit(project_path)
                 _select_fixes(vulns, project)
                 secrets = _requested_secrets(project)
                 updates = _check_outdated(
@@ -114,6 +117,7 @@ def scan_project(
         vulnerabilities=vulns,
         secrets=secrets,
         updates=updates,
+        package_statuses=package_statuses,
     )
     save_scan_results(project_name, scan_result)
     return scan_result
@@ -364,7 +368,9 @@ class _TrivyResponse(BaseModel):
     results: list[_TrivyResult] = Field(default_factory=list, alias="Results")
 
 
-def _run_uv_audit(project_path: Path) -> list[VulnFinding]:
+def _run_uv_audit(
+    project_path: Path,
+) -> tuple[list[VulnFinding], list[PackageStatusFinding]]:
     """Run uv's native lockfile-based audit against a project."""
     completed = _run_scan_command(
         ["uv", "audit", "--locked", "--color", "never"],
@@ -372,7 +378,11 @@ def _run_uv_audit(project_path: Path) -> list[VulnFinding]:
         "uv audit --locked",
         ok_codes={0, 1},
     )
-    return _parse_uv_audit_vulns(completed.stdout, completed.stderr)
+    advisories, _, statuses = completed.stdout.partition(_UV_AUDIT_STATUS_HEADER)
+    return (
+        _parse_uv_audit_vulns(advisories, completed.stderr),
+        _parse_uv_audit_statuses(statuses, completed.stderr),
+    )
 
 
 def _parse_uv_audit_vulns(stdout: str, stderr: str) -> list[VulnFinding]:
@@ -416,7 +426,7 @@ def _parse_uv_audit_vulns(stdout: str, stderr: str) -> list[VulnFinding]:
             _read_advisory_detail(current, line)
     if package is not None:
         _check_declared(package[0], declared, parsed)
-    _check_reported(stderr, len(findings))
+    _check_reported(stderr, "advisories", len(findings))
     return findings
 
 
@@ -431,6 +441,30 @@ def _read_advisory_detail(current: VulnFinding, line: str) -> None:
         raise _unexpected_line(line)
 
 
+def _parse_uv_audit_statuses(report: str, stderr: str) -> list[PackageStatusFinding]:
+    """Parse the lines below uv audit's ``Adverse statuses:`` header.
+
+    Raises ``ScanError`` for an unrecognised line, or when the total on
+    standard error differs from the statuses parsed.
+    """
+    statuses: list[PackageStatusFinding] = []
+    for line in report.splitlines():
+        if not line.strip():
+            continue
+        match = _UV_AUDIT_STATUS_RE.match(line)
+        if match is None:
+            raise _unexpected_line(line)
+        statuses.append(
+            PackageStatusFinding(
+                pkg_name=match.group("pkg"),
+                status=PackageStatus(match.group("status")),
+                reason=match.group("reason"),
+            )
+        )
+    _check_reported(stderr, "statuses", len(statuses))
+    return statuses
+
+
 def _unexpected_line(line: str) -> ScanError:
     return ScanError(f"uv audit: unexpected output line: {line!r}")
 
@@ -441,7 +475,9 @@ def _check_declared(package: str, declared: int, parsed: int) -> None:
         raise ScanError(msg)
 
 
-def _check_reported(stderr: str, parsed: int) -> None:
+def _check_reported(
+    stderr: str, kind: Literal["advisories", "statuses"], parsed: int
+) -> None:
     found = next(
         (m for line in stderr.splitlines() if (m := _UV_AUDIT_FOUND_RE.match(line))),
         None,
@@ -449,10 +485,10 @@ def _check_reported(stderr: str, parsed: int) -> None:
     if found is None:
         msg = 'uv audit: standard error has no "Found ... known vulnerabilities" line'
         raise ScanError(msg)
-    count = found.group("count")
+    count = found.group(kind)
     reported = 0 if count == "no" else int(count)
     if reported != parsed:
-        msg = f"uv audit: reports {reported} advisories, parsed {parsed}"
+        msg = f"uv audit: reports {reported} {kind}, parsed {parsed}"
         raise ScanError(msg)
 
 
@@ -464,7 +500,14 @@ _UV_AUDIT_VULN_RE = re.compile(r"^-\s+(?P<id>[A-Z]+-[^:]+):\s+(?P<title>.+)$")
 _UV_AUDIT_FIXED_RE = re.compile(r"^\s+Fixed in:\s+(?P<versions>\S+(?:,\s+\S+)*)\s*$")
 _UV_AUDIT_NO_FIX_LINE = "  No fix versions available"
 _UV_AUDIT_URL_RE = re.compile(r"^\s+Advisory information:\s+(?P<url>\S+)\s*$")
-_UV_AUDIT_FOUND_RE = re.compile(r"^Found (?P<count>no|\d+) known vulnerabilit")
+_UV_AUDIT_STATUS_HEADER = "\nAdverse statuses:\n"
+_UV_AUDIT_STATUS_RE = re.compile(
+    rf"^- (?P<pkg>\S+) is (?P<status>{'|'.join(PackageStatus)})(?:: (?P<reason>.+))?$"
+)
+_UV_AUDIT_FOUND_RE = re.compile(
+    r"^Found (?P<advisories>no|\d+) known vulnerabilit(?:y|ies) "
+    r"and (?P<statuses>no|\d+) adverse project status"
+)
 
 
 def scan_secrets(

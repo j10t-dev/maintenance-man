@@ -184,7 +184,7 @@ def scan(
         sys.exit(
             _scan_exit_code(
                 ScanSummary(
-                    has_vulns=result.has_actionable_vulns,
+                    has_vulns=result.is_vulnerable,
                     has_updates=bool(result.updates),
                 )
             )

@@ -198,6 +198,22 @@ class SecretFinding(BaseModel):
     severity: Severity
 
 
+class PackageStatus(StrEnum):
+    """Index-assigned warnings about a whole package (PEP 792)."""
+
+    ARCHIVED = auto()
+    DEPRECATED = auto()
+    QUARANTINED = auto()
+
+
+class PackageStatusFinding(BaseModel):
+    """A dependency whose package index marks it unmaintained or unsafe."""
+
+    pkg_name: str
+    status: PackageStatus
+    reason: str | None = None
+
+
 class UpdateFinding(_FindingBase):
     latest_version: str
     semver_tier: SemverTier
@@ -224,6 +240,7 @@ class ScanResult(BaseModel):
     vulnerabilities: list[VulnFinding] = []
     secrets: list[SecretFinding] = []
     updates: list[UpdateFinding] = []
+    package_statuses: list[PackageStatusFinding] = []
     resolve_repair_base: str | None = None
 
     @property
@@ -231,8 +248,18 @@ class ScanResult(BaseModel):
         return any(v.actionable for v in self.vulnerabilities)
 
     @property
+    def is_vulnerable(self) -> bool:
+        """Whether a scan reports the project as vulnerable: it has a fixable
+        vulnerability or a quarantined package.
+        """
+        return self.has_actionable_vulns or any(
+            finding.status is PackageStatus.QUARANTINED
+            for finding in self.package_statuses
+        )
+
+    @property
     def has_findings(self) -> bool:
-        return bool(self.findings or self.secrets)
+        return bool(self.findings or self.secrets or self.package_statuses)
 
     @property
     def findings(self) -> tuple[VulnFinding | UpdateFinding, ...]:

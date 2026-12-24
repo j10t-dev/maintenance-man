@@ -2,6 +2,8 @@ from maintenance_man import output
 from maintenance_man.clock import utc_now
 from maintenance_man.models.scan import (
     GradleBlock,
+    PackageStatus,
+    PackageStatusFinding,
     ScanResult,
     SecretFinding,
     UpdateFinding,
@@ -13,6 +15,7 @@ from maintenance_man.models.scan import (
 def print_scan_result(result: ScanResult, elapsed_s: float | None = None) -> None:
     found = [
         *map(_vulnerability_row, sort_vulns_by_severity(result.vulnerabilities)),
+        *map(_package_status_row, result.package_statuses),
         *map(_secret_row, result.secrets),
         *map(_update_row, result.updates),
     ]
@@ -70,6 +73,24 @@ def _vulnerability_row(vuln: VulnFinding) -> _FindingRow:
         vuln.published_date.isoformat() if vuln.published_date else "-",
         "blocked" if blocked else vuln.status,
         reason or "-",
+    ]
+    return row, pipe_row
+
+
+def _package_status_row(finding: PackageStatusFinding) -> _FindingRow:
+    colour = "red" if finding.status is PackageStatus.QUARANTINED else "yellow"
+    row = [
+        output.literal(f"! {finding.status}", colour),
+        "-",
+        "-",
+        " · ".join(filter(None, [finding.pkg_name, finding.reason])),
+    ]
+    pipe_row = [
+        "status",
+        finding.pkg_name,
+        *["-"] * 5,
+        finding.status.value,
+        finding.reason or "-",
     ]
     return row, pipe_row
 

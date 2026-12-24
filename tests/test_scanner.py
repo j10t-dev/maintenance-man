@@ -29,6 +29,8 @@ from maintenance_man.models.gradle import (
 from maintenance_man.models.scan import (
     Failed,
     GradleBlock,
+    PackageStatus,
+    PackageStatusFinding,
     Ready,
     ScanResult,
     SecretFinding,
@@ -62,7 +64,7 @@ _OLD = datetime(2024, 1, 1, tzinfo=UTC)
 def test_outdated_failure_fails_the_scan_and_keeps_the_saved_result(
     mm_home, tmp_path, monkeypatch, previous
 ):
-    monkeypatch.setattr(scanner, "_run_uv_audit", lambda path: [])
+    monkeypatch.setattr(scanner, "_run_uv_audit", lambda path: ([], []))
     error = OutdatedCheckError("uv sync --locked failed (exit 1): lock mismatch")
     _stub_outdated(monkeypatch, MagicMock(side_effect=error))
     results = mm_home / "scan-results"
@@ -94,11 +96,12 @@ def test_given_uv_audit_exiting_one_with_findings_when_run_then_findings_are_ret
         ),
     )
 
-    findings = scanner._run_uv_audit(tmp_path)
+    findings, statuses = scanner._run_uv_audit(tmp_path)
 
     assert [(f.pkg_name, f.vuln_id, f.fixed_version) for f in findings] == [
         ("setuptools", "GHSA-r9hx-vwmv-q579", "65.5.1")
     ]
+    assert statuses == []
 
 
 _UV_FOUND_NONE = (
@@ -196,9 +199,9 @@ def test_given_complete_uv_audit_report_when_parsed_then_findings_are_returned(
             id="advisory-when-none-reported",
         ),
         pytest.param(
-            "Adverse statuses:\n",
+            "Unfamiliar section:\n",
             _UV_FOUND_NONE,
-            "uv audit: unexpected output line: 'Adverse statuses:'",
+            "uv audit: unexpected output line: 'Unfamiliar section:'",
             id="unknown-line",
         ),
         pytest.param(
@@ -250,11 +253,90 @@ def test_given_incomplete_or_unrecognised_uv_audit_report_when_parsed_then_scan_
     assert str(error.value) == expected_message
 
 
+_UV_STATUSES = (
+    "\nAdverse statuses:\n\n"
+    "- aioredis is archived\n"
+    "- demo is quarantined: contains malware: do not install\n"
+)
+
+
+def _stub_uv_audit(monkeypatch, stdout: str, found: str) -> None:
+    monkeypatch.setattr(
+        "maintenance_man.process.subprocess.run",
+        lambda argv, **kwargs: completed(argv, stdout=stdout, stderr=found),
+    )
+
+
+@pytest.mark.parametrize(
+    ("advisories", "found", "expected_vulns"),
+    [
+        pytest.param("", "no known vulnerabilities", [], id="statuses-only"),
+        pytest.param(
+            _UV_ONE_ADVISORY,
+            "1 known vulnerability",
+            [_demo_finding("1.0.1, 2.0.0")],
+            id="after-advisories",
+        ),
+    ],
+)
+def test_given_adverse_statuses_when_audited_then_each_package_status_is_returned(
+    tmp_path, monkeypatch, advisories, found, expected_vulns
+):
+    _stub_uv_audit(
+        monkeypatch,
+        advisories + _UV_STATUSES,
+        f"Found {found} and 2 adverse project statuses in 2 packages\n",
+    )
+
+    assert scanner._run_uv_audit(tmp_path) == (
+        expected_vulns,
+        [
+            PackageStatusFinding(pkg_name="aioredis", status=PackageStatus.ARCHIVED),
+            PackageStatusFinding(
+                pkg_name="demo",
+                status=PackageStatus.QUARANTINED,
+                reason="contains malware: do not install",
+            ),
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("stdout", "expected_message"),
+    [
+        pytest.param(
+            _UV_STATUSES.replace("archived", "retired"),
+            "uv audit: unexpected output line: '- aioredis is retired'",
+            id="unknown-status",
+        ),
+        pytest.param(
+            _UV_STATUSES.replace("- aioredis is archived\n", ""),
+            "uv audit: reports 2 statuses, parsed 1",
+            id="fewer-parsed-than-reported",
+        ),
+    ],
+)
+def test_given_unrecognised_or_missing_status_when_audited_then_scan_fails(
+    tmp_path, monkeypatch, stdout, expected_message
+):
+    _stub_uv_audit(
+        monkeypatch,
+        stdout,
+        "Found no known vulnerabilities and 2 adverse project statuses in 2 packages\n",
+    )
+
+    with pytest.raises(ScanError, match=f"^{re.escape(expected_message)}$"):
+        scanner._run_uv_audit(tmp_path)
+
+
 _AUDIT_HEADER = "Vulnerabilities:\n\n"
 
 
 def _found(count: int) -> str:
-    return f"Found {count} known vulnerabilities in 2 packages\n"
+    return (
+        f"Found {count} known vulnerabilities and no adverse project statuses "
+        "in 2 packages\n"
+    )
 
 
 @pytest.mark.parametrize(
@@ -474,11 +556,29 @@ def _stub_outdated(monkeypatch, outdated) -> None:
 
 
 def _configure_update_scan(monkeypatch, *, updates, vulnerabilities=()) -> None:
-    monkeypatch.setattr(scanner, "_run_uv_audit", lambda _path: list(vulnerabilities))
+    monkeypatch.setattr(
+        scanner, "_run_uv_audit", lambda _path: (list(vulnerabilities), [])
+    )
     _stub_outdated(monkeypatch, lambda _project: updates)
     monkeypatch.setattr(
         scanner, "filter_registry_updates_by_age", lambda rows, *args, **kwargs: rows
     )
+
+
+def test_given_only_an_adverse_status_when_scanned_then_it_is_a_saved_finding(
+    scan_results_dir, tmp_path, monkeypatch
+):
+    status = PackageStatusFinding(pkg_name="aioredis", status=PackageStatus.ARCHIVED)
+    _configure_update_scan(monkeypatch, updates=[])
+    monkeypatch.setattr(scanner, "_run_uv_audit", lambda _path: ([], [status]))
+
+    result = scan_project(
+        "demo",
+        ProjectConfig(path=tmp_path, package_manager="uv", scan_secrets=False),
+    )
+
+    assert result.has_findings
+    assert load_scan_results("demo").package_statuses == [status]
 
 
 def test_given_pending_statuses_when_scan_succeeds_then_saved_rows_are_fresh(
@@ -1359,7 +1459,7 @@ def test_non_gradle_scan_filters_through_one_publication_context(
     monkeypatch.setattr(scanner, "PublicationLookupContext", factory)
     monkeypatch.setattr(scanner, "filter_registry_updates_by_age", fake_filter)
     monkeypatch.setattr(scanner, "_run_trivy_scan", lambda *args, **kwargs: ([], []))
-    monkeypatch.setattr(scanner, "_run_uv_audit", lambda *args: [])
+    monkeypatch.setattr(scanner, "_run_uv_audit", lambda *args: ([], []))
     project = ProjectConfig(path=tmp_path, package_manager=manager, scan_secrets=False)
 
     scanner.scan_project("demo", project, 9)
@@ -1399,7 +1499,7 @@ def test_given_vulnerable_update_when_scanned_then_only_unfixable_ones_are_kept(
     monkeypatch.setattr(
         scanner,
         "_run_uv_audit",
-        lambda path: [make_vuln(pkg_name="pkg-a", fixed_version=advisory_fix)],
+        lambda path: ([make_vuln(pkg_name="pkg-a", fixed_version=advisory_fix)], []),
     )
     _stub_outdated(monkeypatch, lambda project: raw_updates)
     project = ProjectConfig(path=tmp_path, package_manager="uv", scan_secrets=False)
@@ -1418,7 +1518,7 @@ def test_given_vulnerable_update_when_scanned_then_only_unfixable_ones_are_kept(
 
 
 def _stub_advisories(monkeypatch, vulnerabilities: list[VulnFinding]) -> None:
-    monkeypatch.setattr(scanner, "_run_uv_audit", lambda _path: vulnerabilities)
+    monkeypatch.setattr(scanner, "_run_uv_audit", lambda _path: (vulnerabilities, []))
     monkeypatch.setattr(
         scanner, "_run_trivy_scan", lambda *args, **kwargs: (vulnerabilities, [])
     )
